@@ -16,6 +16,7 @@ toc::[]
 * `killbill/kaui:latest`: Empty base Kaui image. It runs `kpm install` on startup. If no custom `kpm.yml` file is specified, the latest version of Kaui is downloaded.
 * `killbill/kaui:0.X.Y`: Image with a specific version of Kaui installed.
 * `killbill/killbill:build`: Official build environment for all published Kill Bill artifacts (useful for developers).
+* `docker.cloudsmith.io/killbill/docker/kaui:X.Y.Z`: Image with a specific version of Kaui 5.x installed, built on JDK 21 / Tomcat 11 and published to the private Cloudsmith Docker repository. See <<build-kaui-cloudsmith,Build a Kaui image for Cloudsmith>>.
 
 [[tips-and-tricks]]
 ### Tips and tricks
@@ -144,6 +145,23 @@ docker login
 docker push killbill/$TARGET:$VERSION
 docker logout
 ....
+
+[[build-kaui-cloudsmith]]
+### Build a Kaui image for Cloudsmith
+
+Kaui images for Cloudsmith are built from a single, self-contained multi-stage template (`templates/kaui/cloudsmith/Dockerfile.template`), on top of the JDK 21 / Tomcat 11 base. No intermediate `killbill/base` or `killbill/kaui:latest` image is needed. Kaui itself is downloaded from Maven Central at build time. Only Kaui 5.x is supported: Kaui 4.x uses `javax.servlet` and does not deploy on Tomcat 11.
+
+....
+cd docker/templates/kaui
+export VERSION=5.0.4
+sed -e "s/__VERSION__/$VERSION/" cloudsmith/Dockerfile.template > cloudsmith/Dockerfile
+sed -e "s/__VERSION__/$VERSION/" tagged/kpm.yml.template > tagged/kpm.yml
+docker buildx build --target final -f cloudsmith/Dockerfile \
+    --build-arg KILLBILL_CLOUD_REF=master \
+    -t docker.cloudsmith.io/killbill/docker/kaui:$VERSION .
+....
+
+`KILLBILL_CLOUD_REF` is the killbill-cloud branch, tag or commit the Ansible roles are fetched from.
 
 ### Custom ansible playboook
 

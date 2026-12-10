@@ -49,3 +49,9 @@ jobs:
         run: |
           cd docker
           make -e TARGET=kaui -e VERSION=$KAUI_VERSION rebuild
+      - name: Build kaui image (self-contained cloudsmith template)
+        run: |
+          cd docker/templates/kaui
+          sed -e "s/__VERSION__/$KAUI_VERSION/" cloudsmith/Dockerfile.template > cloudsmith/Dockerfile
+          sed -e "s/__VERSION__/$KAUI_VERSION/" tagged/kpm.yml.template > tagged/kpm.yml
+          docker buildx build --load --no-cache --target final -f cloudsmith/Dockerfile --build-arg KILLBILL_CLOUD_REF=$BRANCH_NAME -t killbill/kaui-cloudsmith:$KAUI_VERSION .
