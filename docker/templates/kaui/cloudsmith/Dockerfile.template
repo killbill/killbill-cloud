@@ -92,7 +92,10 @@ ENV ANSIBLE_OPTS="-i localhost, \
                   -vv"
 
 # Install KPM
-ENV NEXUS_URL=https://repo1.maven.org
+# NEXUS_URL and NEXUS_REPOSITORY control where the KPM binary is downloaded from. Both end up stored in the image, so
+# never pass a URL containing credentials (e.g. a Cloudsmith entitlement token) this way: that needs a BuildKit secret.
+ARG NEXUS_URL
+ENV NEXUS_URL=${NEXUS_URL:-https://repo1.maven.org}
 ARG NEXUS_REPOSITORY
 ENV NEXUS_REPOSITORY=${NEXUS_REPOSITORY:-maven2}
 ENV KPM_INSTALL_DIR=/opt
