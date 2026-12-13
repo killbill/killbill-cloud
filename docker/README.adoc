@@ -149,7 +149,7 @@ docker logout
 [[build-kaui-cloudsmith]]
 ### Build a Kaui image for Cloudsmith
 
-Kaui images for Cloudsmith are built from a single, self-contained multi-stage template (`templates/kaui/cloudsmith/Dockerfile.template`), on top of the JDK 21 / Tomcat 11 base. No intermediate `killbill/base` or `killbill/kaui:latest` image is needed. Kaui itself is downloaded from Maven Central at build time. Only Kaui 5.x is supported: Kaui 4.x uses `javax.servlet` and does not deploy on Tomcat 11.
+Kaui images for Cloudsmith are built from a single, self-contained multi-stage template (`templates/kaui/cloudsmith/Dockerfile.template`), on top of the JDK 21 / Tomcat 11 base. No intermediate `killbill/base` or `killbill/kaui:latest` image is needed. Kaui itself is downloaded at build time, from Maven Central by default. Only Kaui 5.x is supported: Kaui 4.x uses `javax.servlet` and does not deploy on Tomcat 11.
 
 ....
 cd docker/templates/kaui
@@ -162,6 +162,16 @@ docker buildx build --target final -f cloudsmith/Dockerfile \
 ....
 
 `KILLBILL_CLOUD_REF` is the killbill-cloud branch, tag or commit the Ansible roles are fetched from.
+
+Kaui 5.0.5 and above is not on Maven Central. To download it from Cloudsmith, pass the repository URL, including your entitlement token, as a BuildKit secret (not as a build argument, which would be stored in the image):
+
+....
+export NEXUS_URL_SECRET="https://dl.cloudsmith.io/<token>/killbill/kaui/maven"
+docker buildx build --target final -f cloudsmith/Dockerfile \
+    --secret id=nexus_url,env=NEXUS_URL_SECRET \
+    --build-arg KILLBILL_CLOUD_REF=master \
+    -t docker.cloudsmith.io/killbill/docker/kaui:$VERSION .
+....
 
 ### Custom ansible playboook
 
