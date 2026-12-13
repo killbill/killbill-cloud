@@ -9,7 +9,8 @@
 # - Avoid publishing intermediate `killbill/base:*` and `killbill/kaui:latest` images just to have parent images.
 #   docker buildx's multi-stage build (FROM ... AS <stage>) keeps that intermediate state private, with a single
 #   `docker buildx build` invocation.
-# - Unlike Kill Bill, Kaui is published to Maven Central, so no BuildKit secret is needed.
+# - Kaui releases up to 5.0.4 are on Maven Central. Newer ones are only on Cloudsmith, whose URL contains an
+#   entitlement token: pass it as a BuildKit secret ("nexus_url") so that it is never stored in an image layer.
 # - Kaui 4.x is NOT supported by this template: it still uses the `javax.servlet` API and fails to deploy on Tomcat 11
 #   (`NoClassDefFoundError: javax/servlet/ServletContextListener`). Use the tagged template on the Tomcat 9 line for 4.x.
 #
@@ -185,7 +186,26 @@ ENV KAUI_VERSION=__VERSION__
 COPY ./tagged/kpm.yml $KAUI_INSTALL_DIR
 
 # Install Kaui at build time. Run both the main playbook and the one enabling structured logging.
-RUN $KPM_INSTALL_CMD $KILLBILL_CLOUD_ANSIBLE_ROLES/kaui_json_logging.yml
+# By default, the Kaui WAR comes from Maven Central. Kaui 5.0.5+ is only on Cloudsmith: if the optional BuildKit secret
+# "nexus_url" is provided (a Cloudsmith URL containing an entitlement token), KPM runs against a temporary copy of
+# kpm.yml with that URL. The secret and the copy only exist during this RUN, so the token is never stored in an image
+# layer. The mount uses mode=0444 because this stage runs as a non-root user (the default root-only mode gives
+# "Permission denied").
+RUN --mount=type=secret,id=nexus_url,required=false,mode=0444 \
+    set -e; \
+    if [ -s /run/secrets/nexus_url ]; then \
+      nexus_url="$(cat /run/secrets/nexus_url)"; \
+      case "$nexus_url" in *[!A-Za-z0-9:/._-]*) echo "nexus_url secret has unexpected characters" >&2; exit 1;; esac; \
+      kpm_build_yml="$(mktemp)"; \
+      trap 'rm -f "$kpm_build_yml"' EXIT; \
+      sed -e "s|^kaui:\$|kaui:\\n  nexus:\\n    url: ${nexus_url}\\n    ssl_verify: true|" $KAUI_INSTALL_DIR/kpm.yml > "$kpm_build_yml"; \
+      grep -q "^    url: ${nexus_url}\$" "$kpm_build_yml" || { echo "could not add nexus.url to kpm.yml" >&2; exit 1; }; \
+      chmod 644 "$kpm_build_yml"; \
+      $KPM_INSTALL_CMD $KILLBILL_CLOUD_ANSIBLE_ROLES/kaui_json_logging.yml \
+        -e kpm_yml="$kpm_build_yml" -e kaui_kpm_yml="$kpm_build_yml"; \
+    else \
+      $KPM_INSTALL_CMD $KILLBILL_CLOUD_ANSIBLE_ROLES/kaui_json_logging.yml; \
+    fi
 
 # Override start script (no need for Ansible scripts to be run)
 COPY ./tagged/kaui.sh $KAUI_INSTALL_DIR
